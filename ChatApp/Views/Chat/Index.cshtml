@@ -1,0 +1,338 @@
+﻿@model ChatApp.Models.ChatViewModel
+
+<h2>Chat Room</h2>
+
+<hr />
+
+<div class="mb-3">
+    <h4>Create Room</h4>
+
+    <input id="roomName" class="form-control" />
+
+    <button id="btnCreateRoom"
+            class="btn btn-primary mt-2">
+        Create Room
+    </button>
+</div>
+
+<hr />
+
+<div class="mb-3">
+
+    <h4>Select Room</h4>
+
+    <select id="roomSelect"
+            class="form-control">
+
+        @foreach (var room in Model.Rooms)
+        {
+            <option value="@room.Name">
+                @room.Name
+            </option>
+        }
+
+    </select>
+
+    <button id="btnDeleteRoom"
+            class="btn btn-danger mt-2"
+            style="display:@(Model.IsOwner ? "inline-block" : "none")">
+        Delete Room
+    </button>
+
+</div>
+
+<hr />
+
+<div class="mb-3">
+
+    <h4>Room Members</h4>
+
+    <ul id="membersList" class="list-group">
+
+        @foreach (var member in Model.RoomMembers)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+
+                <span>@member.Email</span>
+
+                <button class="btn btn-sm btn-danger removeUserBtn"
+                        data-email="@member.Email">
+                    Remove
+                </button>
+
+            </li>
+        }
+
+    </ul>
+
+</div>
+
+<hr />
+
+<div class="mb-3">
+
+    <h4>Select User</h4>
+
+    <select id="userSelect"
+            class="form-control">
+
+        @foreach (var user in Model.Users)
+        {
+            <option value="@user.Email">
+                @user.Email
+            </option>
+        }
+
+    </select>
+
+    <button id="btnAddUser"
+            class="btn btn-success mt-2"
+            style="display:@(Model.IsOwner ? "inline-block" : "none")">
+        Add User To Room
+    </button>
+
+</div>
+
+<hr />
+
+<div class="mb-3">
+
+    <h4>Send Message To Room</h4>
+
+    <input id="roomMessage"
+           class="form-control" />
+
+    <button id="btnSendRoomMessage"
+            class="btn btn-warning mt-2">
+        Send To Room
+    </button>
+
+</div>
+
+<hr />
+
+<div class="mb-3">
+
+    <h4>Private Message</h4>
+
+    <input id="privateMessage"
+           class="form-control" />
+
+    <button id="btnPrivateMessage"
+            class="btn btn-secondary mt-2">
+        Send Private Message
+    </button>
+
+</div>
+
+<hr />
+
+<h4>Logs</h4>
+
+<ul id="messagesList">
+
+    @foreach (var log in Model.Logs)
+    {
+        <li>@log.Message</li>
+    }
+
+</ul>
+@section Scripts
+{
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+
+    <script>
+
+        const connection =
+            new signalR.HubConnectionBuilder()
+                .withUrl("/chatHub")
+                .build();
+
+        connection.start().then(function () {
+
+            let room = document.getElementById("roomSelect").value;
+
+            if (room) {
+
+                connection.invoke("GetRoomMembers", room);
+                connection.invoke("GetRoomOwnerStatus", room);
+
+            }
+
+        });
+
+        document.getElementById("roomSelect")
+            .addEventListener("change", function () {
+
+                connection.invoke("GetRoomMembers", this.value);
+                connection.invoke("GetRoomOwnerStatus", this.value);
+
+            });
+
+        document.getElementById("btnCreateRoom")
+            .addEventListener("click", function () {
+
+                connection.invoke(
+                    "CreateRoom",
+                    document.getElementById("roomName").value);
+
+            });
+
+        document.getElementById("btnDeleteRoom")
+            .addEventListener("click", function () {
+
+                connection.invoke(
+                    "DeleteRoom",
+                    document.getElementById("roomSelect").value);
+
+            });
+
+        document.getElementById("btnAddUser")
+            .addEventListener("click", function () {
+
+                connection.invoke(
+                    "AddUserToRoom",
+                    document.getElementById("roomSelect").value,
+                    document.getElementById("userSelect").value);
+
+            });
+
+        document.getElementById("btnSendRoomMessage")
+            .addEventListener("click", function () {
+
+                connection.invoke(
+                    "SendRoomMessage",
+                    document.getElementById("roomSelect").value,
+                    document.getElementById("roomMessage").value);
+
+            });
+
+        document.getElementById("btnPrivateMessage")
+            .addEventListener("click", function () {
+
+                connection.invoke(
+                    "SendPrivateMessage",
+                    document.getElementById("userSelect").value,
+                    document.getElementById("privateMessage").value);
+
+            });
+
+        connection.on("ReceiveRoomMembers", function (members) {
+
+            let list = document.getElementById("membersList");
+
+            list.innerHTML = "";
+
+            let isOwner =
+                document.getElementById("btnAddUser").style.display !== "none";
+
+            members.forEach(function (member) {
+
+                let li = document.createElement("li");
+
+                li.className =
+                    "list-group-item d-flex justify-content-between align-items-center";
+
+                if (isOwner) {
+
+                    li.innerHTML = `
+                        <span>${member}</span>
+
+                        <button
+                            class="btn btn-danger btn-sm removeUserBtn"
+                            data-email="${member}">
+                            Remove
+                        </button>`;
+
+                }
+                else {
+
+                    li.innerHTML = `
+                        <span>${member}</span>`;
+
+                }
+
+                list.appendChild(li);
+
+            });
+
+            registerRemoveButtons();
+
+        });
+
+        function registerRemoveButtons() {
+
+            document
+                .querySelectorAll(".removeUserBtn")
+                .forEach(function (btn) {
+
+                    btn.onclick = function () {
+
+                        connection.invoke(
+                            "RemoveUserFromRoom",
+                            document.getElementById("roomSelect").value,
+                            this.dataset.email);
+
+                    };
+
+                });
+
+        }
+
+        connection.on("ReceiveOwnerStatus", function (isOwner) {
+
+            document.getElementById("btnDeleteRoom").style.display =
+                isOwner ? "inline-block" : "none";
+
+            document.getElementById("btnAddUser").style.display =
+                isOwner ? "inline-block" : "none";
+
+            // Refresh members list so Remove buttons appear/disappear
+            connection.invoke(
+                "GetRoomMembers",
+                document.getElementById("roomSelect").value);
+
+        });
+
+        connection.on("RoomCreated", function (roomName) {
+
+            let option = document.createElement("option");
+
+            option.value = roomName;
+            option.text = roomName;
+
+            document.getElementById("roomSelect")
+                .appendChild(option);
+
+        });
+
+        connection.on("RoomDeleted", function (roomName) {
+
+            let select = document.getElementById("roomSelect");
+
+            for (let i = 0; i < select.options.length; i++) {
+
+                if (select.options[i].value === roomName) {
+
+                    select.remove(i);
+                    break;
+
+                }
+
+            }
+
+        });
+
+        connection.on("ReceiveLog", function (message) {
+
+            let li = document.createElement("li");
+
+            li.textContent = message;
+
+            document.getElementById("messagesList")
+                .appendChild(li);
+
+        });
+
+    </script>
+}
